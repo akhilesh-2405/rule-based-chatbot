@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Weebo · Rule-based Chatbot</title><link rel="stylesheet" href="style.css">
+<style>
+.chatgrid{display:grid;grid-template-columns:minmax(0,2fr) minmax(240px,1fr);gap:20px}
+@media(max-width:800px){.chatgrid{grid-template-columns:1fr}}
+#log{height:52vh;overflow:auto;display:flex;flex-direction:column;gap:10px;padding-right:4px}
+.msg{max-width:80%;padding:10px 14px;border-radius:14px;animation:in .25s ease both;word-wrap:break-word}
+.msg.bot{background:#1d2336;border:1px solid var(--line);border-bottom-left-radius:4px;align-self:flex-start}
+.msg.user{background:linear-gradient(90deg,var(--a),#5b8cff);border-bottom-right-radius:4px;align-self:flex-end}
+.typing i{display:inline-block;width:7px;height:7px;margin:0 2px;border-radius:50%;background:var(--muted);animation:b 1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes b{50%{transform:translateY(-4px);opacity:.4}}@keyframes in{from{opacity:0;transform:translateY(6px)}}
+#chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}#chips button{border-radius:99px;font-size:13px;padding:5px 12px}
+#f{display:flex;gap:10px}#f input{flex:1}
+aside h3{margin:14px 0 6px;font-size:12px;color:var(--muted);font-weight:500}
+</style></head><body>
+<header><h1>Weebo</h1><p>A rule-based chatbot: regex intent matching, keyword scoring, fallbacks and session memory.</p></header>
+<main class="chatgrid">
+<section class="card"><h2>Conversation</h2><div id="log"></div><div id="chips"></div>
+ <form id="f"><input id="msg" autocomplete="off" maxlength="500" placeholder="Ask about AI, Python, study tips or internships…" autofocus><button class="primary">Send</button></form></section>
+<aside class="card"><h2>Bot brain</h2>
+ <h3>Detected intent</h3><span class="pill" id="intent">–</span>
+ <h3>Confidence <span id="confv"></span></h3><div class="meter"><b id="meter"></b></div>
+ <h3>Matched keywords</h3><div id="hits" class="muted">–</div>
+ <h3>Memory</h3><div id="mem" class="muted">–</div></aside>
+</main>
+<script>
+const $=id=>document.getElementById(id),log=$("log");
+const sid=sessionStorage.sid||(sessionStorage.sid=crypto.randomUUID?.()||Math.random().toString(36).slice(2)+Date.now());
+function add(cls,text){const d=document.createElement("div");d.className="msg "+cls;d.textContent=text;log.append(d);log.scrollTop=log.scrollHeight;return d}
+function chips(list){$("chips").replaceChildren(...list.map(t=>{const b=document.createElement("button");b.textContent=t;b.onclick=()=>send(t);return b}))}
+function brain(d){
+ $("intent").textContent=d.intent||"fallback";
+ const p=Math.round(d.confidence*100);$("meter").style.width=p+"%";$("confv").textContent=p+"%";
+ const h=$("hits");h.replaceChildren(...(d.matched.length?d.matched:["none"]).map(t=>{const s=document.createElement("span");s.className="pill";s.textContent=t;return s}));
+ $("mem").textContent=(d.memory.name?`Name: ${d.memory.name} · `:"")+`turns: ${d.memory.turns}`}
+async function send(text){
+ text=text.trim();if(!text)return;add("user",text);$("msg").value="";
+ const t=add("bot typing","");t.innerHTML="<i></i><i></i><i></i>";
+ try{
+  const [r]=await Promise.all([fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({session_id:sid,message:text})}),new Promise(r=>setTimeout(r,450))]);
+  if(!r.ok)throw 0;const d=await r.json();
+  t.className="msg bot";t.textContent=d.reply;brain(d);chips(d.suggestions);
+ }catch{t.className="msg bot";t.textContent="Sorry, I can't reach the server right now."}
+ log.scrollTop=log.scrollHeight}
+$("f").onsubmit=e=>{e.preventDefault();send($("msg").value)};
+fetch("/api/topics").then(r=>r.json()).then(d=>{add("bot",d.intro);chips(d.suggestions)});
+</script></body></html>
